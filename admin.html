@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>Quản lý kỷ niệm</title>
+<style>
+:root{--wine:#7a1433;--bg:#fbeff1;--line:#dfb9c3;--ink:#3b0f1c;--soft:#7d4a59}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,sans-serif}
+main{max-width:820px;margin:0 auto;padding:24px 16px 80px}
+h1{font-size:26px;margin:0}h2{font-size:20px;margin:0 0 16px}
+.top{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;margin-bottom:20px}
+a{color:var(--wine)}
+.box{background:#fff;border-radius:14px;padding:20px;margin-bottom:28px}
+label{display:block;font-weight:600;margin-bottom:14px}
+label.check{font-weight:400;display:flex;gap:8px;align-items:center}
+label.check input{width:20px;height:20px}
+input:not([type=checkbox]):not([type=file]),textarea{display:block;width:100%;margin-top:4px;font:inherit;color:inherit;background:#fff;border:1px solid var(--line);border-radius:8px;padding:10px 12px;min-height:44px}
+textarea{min-height:110px;resize:vertical}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:0 16px}
+@media(max-width:560px){.two{grid-template-columns:1fr}}
+button{font:inherit;min-height:44px;border-radius:8px;border:1px solid var(--line);background:#fff;color:var(--wine);padding:8px 16px;cursor:pointer}
+button.main{background:var(--wine);border-color:var(--wine);color:#fff;font-weight:600}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid #d9931a;outline-offset:2px}
+.drop{border:2px dashed var(--line);border-radius:10px;padding:18px;text-align:center;cursor:pointer;color:var(--wine)}
+.drop.over{background:var(--bg)}
+.drop small{display:block;font-weight:400;color:var(--soft)}
+.drop input{position:absolute;opacity:0;width:1px;height:1px}
+.drop:focus-within{outline:3px solid #d9931a}
+.thumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px;margin:0 0 16px}
+.thumbs figure{margin:0}.thumbs img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;display:block;background:var(--bg)}
+.thumbs div{display:flex;gap:4px;margin-top:4px}.thumbs button{flex:1;padding:4px}
+.row{display:flex;flex-wrap:wrap;gap:10px}
+#msg{position:sticky;top:8px;z-index:2;background:#3b0f1c;color:#fff;border-radius:10px;padding:12px 16px;margin-bottom:16px}
+#msg.err{background:#a3141f}
+.item{display:grid;grid-template-columns:72px 1fr auto;gap:14px;align-items:center;padding:12px 0;border-top:1px solid #f1dde2}
+.item img,.item .none{width:72px;height:72px;border-radius:8px;object-fit:cover;background:var(--bg)}
+.item b{display:block;overflow-wrap:anywhere}.item small{color:var(--soft)}
+@media(max-width:560px){.item{grid-template-columns:56px 1fr}.item img,.item .none{width:56px;height:56px}.item .row{grid-column:1/-1}}
+</style>
+</head>
+<body>
+<main>
+ <div class="top"><h1>Quản lý kỷ niệm</h1><div class="row"><a href="./">Xem trang</a><a href="#" id="logout" hidden>Đăng xuất</a></div></div>
+ <div id="msg" role="status" hidden></div>
+
+ <form class="box" id="login">
+  <h2>Đăng nhập bằng GitHub token</h2>
+  <label>Token <input type="password" id="token" autocomplete="off" required placeholder="github_pat_…"></label>
+  <label class="check"><input type="checkbox" id="keep"> Ghi nhớ trên máy này (chỉ chọn nếu là máy riêng)</label>
+  <button class="main">Đăng nhập</button>
+ </form>
+
+ <div id="app" hidden>
+  <form class="box" id="form">
+   <h2 id="f-head">Thêm kỷ niệm</h2>
+   <div class="two">
+    <label>Ngày <input type="date" id="date" required></label>
+    <label>Giai đoạn <input id="stage" list="stages" maxlength="80" placeholder="Ví dụ: Những ngày đầu"></label>
+   </div>
+   <datalist id="stages"></datalist>
+   <div class="two">
+    <label>Tiêu đề <input id="title" required maxlength="120"></label>
+    <label>Địa điểm <input id="place" maxlength="120"></label>
+   </div>
+   <label>Câu chuyện <textarea id="text"></textarea></label>
+   <label class="drop" id="drop">Chọn ảnh hoặc kéo thả vào đây
+    <small>Chọn được nhiều ảnh. Ảnh được tự thu nhỏ và xóa thông tin vị trí GPS.</small>
+    <input type="file" id="files" accept="image/*" multiple></label>
+   <div class="thumbs" id="thumbs"></div>
+   <div class="row"><button class="main" id="save">Lưu kỷ niệm</button><button type="button" id="cancel" hidden>Hủy sửa</button></div>
+  </form>
+  <section class="box"><h2>Đã lưu (<span id="n">0</span>)</h2><div id="list"></div></section>
+ </div>
+</main>
+<script>
+{
+/* Tự nhận repo từ địa chỉ github.io. Nếu dùng tên miền riêng thì điền tay hai dòng này. */
+const OWNER = location.hostname.split(".")[0];
+const REPO = location.pathname.split("/")[1];
+const FILE = "data/memories.json";
+
+const $ = id => document.getElementById(id);
+const el = (tag, text) => { const n = document.createElement(tag); if(text) n.textContent = text; return n; };
+let token = "", branch = "main", head = "", mems = [], photos = [], editing = null, dirty = false, busy = false;
+
+function say(text, err){ $("msg").hidden = !text; $("msg").textContent = text || ""; $("msg").className = err ? "err" : ""; }
+async function api(path, method = "GET", body, raw){
+  let r;
+  try{
+    r = await fetch(`https://api.github.com/repos/${OWNER}/${REPO}${path}`, { method, cache: "no-store",
+      headers: { Authorization: "Bearer " + token, Accept: raw ? "application/vnd.github.raw+json" : "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" },
+      body: body && JSON.stringify(body) });
+  }catch(e){ throw new Error("Không kết nối được GitHub. Kiểm tra mạng rồi thử lại."); }
+  if(!r.ok){
+    const e = new Error(r.status === 401 ? "Token sai hoặc đã hết hạn."
+      : r.status === 403 ? "GitHub từ chối. Token cần quyền Contents: Read and write cho repo này."
+      : r.status === 404 ? `Không tìm thấy repo ${OWNER}/${REPO} hoặc token chưa được cấp quyền cho repo này.`
+      : "GitHub báo lỗi " + r.status + ". Thử lại sau ít phút.");
+    e.status = r.status; throw e;
+  }
+  return raw ? r.text() : r.json();
+}
+const getHead = async () => (await api("/git/ref/heads/" + branch)).object.sha;
+async function readData(sha){
+  let t;
+  try{ t = await api(`/contents/${FILE}?ref=${sha}`, "GET", null, true); }
+  catch(e){ if(e.status === 404) return []; throw e; }
+  try{ const m = JSON.parse(t).memories; if(!Array.isArray(m)) throw 0; return m; }
+  catch(e){ throw new Error(`File ${FILE} bị hỏng nên chưa thể lưu. Khôi phục bản cũ trong lịch sử GitHub trước.`); }
+}
+/* Mỗi lần lưu là một commit duy nhất gồm ảnh + dữ liệu, dựa trên bản mới nhất trên GitHub. */
+async function commit(message, change, added = []){
+  for(let go = 0; ; go++){
+    const base = await getHead(), next = change(await readData(base));
+    const tree = added.map(p => ({ path: p.src, mode: "100644", type: "blob", sha: p.sha }));
+    if(next.remove.length){
+      const now = await api(`/git/trees/${base}?recursive=1`), have = new Set(now.tree.map(t => t.path));
+      for(const p of next.remove) if(have.has(p)) tree.push({ path: p, mode: "100644", type: "blob", sha: null });
+    }
+    tree.push({ path: FILE, mode: "100644", type: "blob", content: JSON.stringify({ memories: next.list }, null, 1) });
+    const old = await api("/git/commits/" + base);
+    const t = await api("/git/trees", "POST", { base_tree: old.tree.sha, tree });
+    const c = await api("/git/commits", "POST", { message, tree: t.sha, parents: [base] });
+    try{ await api("/git/refs/heads/" + branch, "PATCH", { sha: c.sha }); }
+    catch(e){ if((e.status === 422 || e.status === 409) && go < 2) continue; throw e; }
+    head = c.sha; mems = next.list; return;
+  }
+}
+async function shrink(file){
+  let bmp;
+  try{ bmp = await createImageBitmap(file, { imageOrientation: "from-image" }); }
+  catch(e){ throw new Error(`Không đọc được ảnh "${file.name}". Nếu là ảnh HEIC của iPhone, hãy đổi sang JPG.`); }
+  const k = Math.min(1, 1800 / Math.max(bmp.width, bmp.height)), c = document.createElement("canvas");
+  c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+  const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.drawImage(bmp, 0, 0, c.width, c.height); bmp.close();
+  const blob = await new Promise(ok => c.toBlob(ok, "image/jpeg", .84));
+  return { blob, w: c.width, h: c.height, url: URL.createObjectURL(blob) };
+}
+const b64 = blob => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result.split(",")[1]); r.onerror = no; r.readAsDataURL(blob); });
+const link = p => p.url || `https://raw.githubusercontent.com/${OWNER}/${REPO}/${head}/${p.src}`;
+
+function drawThumbs(){
+  $("thumbs").replaceChildren(...photos.map((p, i) => {
+    const f = el("figure"), im = el("img"), d = el("div"), l = el("button", "←"), x = el("button", "Bỏ");
+    im.src = link(p); im.alt = "Ảnh " + (i + 1); l.type = x.type = "button"; l.disabled = !i; l.setAttribute("aria-label", "Đưa ảnh lên trước");
+    l.onclick = () => { [photos[i-1], photos[i]] = [photos[i], photos[i-1]]; dirty = true; drawThumbs(); };
+    x.onclick = () => { photos.splice(i, 1); dirty = true; drawThumbs(); };
+    d.append(l, x); f.append(im, d); return f;
+  }));
+}
+function drawList(){
+  const list = [...mems].sort((a, b) => b.date.localeCompare(a.date));
+  $("n").textContent = list.length;
+  $("stages").replaceChildren(...[...new Set(list.map(m => m.stage).filter(Boolean))].map(s => { const o = el("option"); o.value = s; return o; }));
+  $("list").replaceChildren(...list.map(m => {
+    const r = el("div"), t = el("div"), b = el("div"), e = el("button", "Sửa"), x = el("button", "Xóa"); r.className = "item"; b.className = "row";
+    let im; if(m.photos.length){ im = el("img"); im.src = link(m.photos[0]); im.alt = ""; im.loading = "lazy"; }else{ im = el("span"); im.className = "none"; }
+    t.append(el("b", m.title), el("small", [m.date.split("-").reverse().join("/"), m.stage, m.photos.length + " ảnh"].filter(Boolean).join(", ")));
+    e.onclick = () => { if(!busy && (!dirty || confirm("Bỏ nội dung đang nhập dở?"))) fill(m); };
+    x.onclick = () => remove(m); b.append(e, x); r.append(im, t, b); return r;
+  }));
+  if(!list.length) $("list").append(el("p", "Chưa có kỷ niệm nào. Thêm kỷ niệm đầu tiên ở biểu mẫu bên trên."));
+}
+function fill(m){
+  const stage = $("stage").value; $("form").reset(); editing = m ? m.id : null; photos = m ? [...m.photos] : []; dirty = false;
+  if(m) for(const k of ["date", "stage", "title", "place", "text"]) $(k).value = m[k] || ""; else $("stage").value = stage;
+  $("f-head").textContent = m ? "Sửa kỷ niệm" : "Thêm kỷ niệm"; $("cancel").hidden = !m; drawThumbs();
+  if(m) $("form").scrollIntoView();
+}
+function lock(on){ busy = on; for(const b of document.querySelectorAll("#app button,#app input,#app textarea")) b.disabled = on; if(!on) drawThumbs(); }
+async function work(fn){ if(busy) return; lock(true); try{ await fn(); }catch(e){ say(e.message, true); } finally{ lock(false); } }
+
+async function addFiles(files){
+  await work(async () => {
+    const bad = []; let i = 0;
+    for(const f of files){ say(`Đang xử lý ảnh ${++i}/${files.length}…`); try{ photos.push(await shrink(f)); dirty = true; }catch(e){ bad.push(e.message); } }
+    say(bad.join(" "), bad.length);
+  });
+}
+$("files").onchange = e => { const f = [...e.target.files]; e.target.value = ""; addFiles(f); };
+$("drop").ondragover = e => { e.preventDefault(); $("drop").classList.add("over"); };
+$("drop").ondragleave = () => $("drop").classList.remove("over");
+$("drop").ondrop = e => { e.preventDefault(); $("drop").classList.remove("over"); addFiles([...e.dataTransfer.files]); };
+$("form").oninput = () => { dirty = true; };
+$("cancel").onclick = () => { if(!dirty || confirm("Bỏ các thay đổi chưa lưu?")) fill(); };
+$("form").onsubmit = e => {
+  e.preventDefault();
+  work(async () => {
+    const m = { id: editing || Date.now().toString(36) + Math.random().toString(36).slice(2, 6) };
+    for(const k of ["date", "stage", "title", "place", "text"]) m[k] = $(k).value.trim();
+    if(!m.title) throw new Error("Nhập tiêu đề cho kỷ niệm nhé.");
+    const fresh = photos.filter(p => p.blob); let i = 0;
+    for(const p of fresh){
+      say(`Đang tải ảnh ${++i}/${fresh.length} lên GitHub…`); if(p.sha) continue;
+      p.sha = (await api("/git/blobs", "POST", { content: await b64(p.blob), encoding: "base64" })).sha;
+      p.src = `photos/${m.date.slice(0, 4)}/${m.date}-${Math.random().toString(36).slice(2, 10)}.jpg`;
+    }
+    m.photos = photos.map(({ src, w, h }) => ({ src, w, h }));
+    say("Đang lưu…");
+    await commit((editing ? "Sửa" : "Thêm") + " kỷ niệm " + m.date, list => {
+      const old = list.find(o => o.id === m.id), keep = new Set(m.photos.map(p => p.src));
+      return { list: [...list.filter(o => o.id !== m.id), m].sort((a, b) => a.date.localeCompare(b.date)), remove: old ? old.photos.map(p => p.src).filter(s => !keep.has(s)) : [] };
+    }, fresh);
+    fill(); drawList(); say("Đã lưu. Trang sẽ cập nhật sau khoảng 1–2 phút.");
+  });
+};
+function remove(m){
+  if(busy || !confirm(`Xóa kỷ niệm "${m.title}" và ${m.photos.length} ảnh?`)) return;
+  work(async () => {
+    say("Đang xóa…");
+    await commit("Xóa kỷ niệm " + m.date, list => { const old = list.find(o => o.id === m.id); return { list: list.filter(o => o.id !== m.id), remove: old ? old.photos.map(p => p.src) : [] }; });
+    if(editing === m.id) fill(); drawList(); say("Đã xóa. Trang sẽ cập nhật sau khoảng 1–2 phút.");
+  });
+}
+const store = (s, v) => { try{ v ? s.setItem("ghToken", v) : s.removeItem("ghToken"); }catch(e){} };
+const read = s => { try{ return s.getItem("ghToken"); }catch(e){ return null; } };
+async function enter(){
+  say("Đang đăng nhập…");
+  branch = (await api("")).default_branch; head = await getHead(); mems = await readData(head);
+  $("login").hidden = true; $("app").hidden = $("logout").hidden = false; fill(); drawList(); say("");
+}
+$("login").onsubmit = async e => {
+  e.preventDefault(); token = $("token").value.trim();
+  try{ await enter(); store($("keep").checked ? localStorage : sessionStorage, token); $("token").value = ""; }catch(err){ say(err.message, true); }
+};
+$("logout").onclick = e => { e.preventDefault(); if(dirty && !confirm("Bỏ nội dung đang nhập dở?")) return; dirty = false; store(localStorage); store(sessionStorage); location.reload(); };
+addEventListener("beforeunload", e => { if(dirty || busy) e.preventDefault(); });
+token = read(sessionStorage) || read(localStorage) || "";
+if(token) enter().catch(e => say(e.message, true));
+}
+</script>
+</body>
+</html>
