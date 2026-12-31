@@ -59,6 +59,36 @@
      "h": 1280
     }
    ]
+  },
+  {
+   "id": "mybd75tdrua9",
+   "date": "2026-12-26",
+   "stage": "Thời gian đầu tiên",
+   "title": "Thi đấu",
+   "place": "Sân Tiến Trường",
+   "text": "Hôm đó là buổi thi đấu đá banh nữ, anh qua sớm làm bữa sáng cho em, mình cùng ăn, cùng đến sân thi đấu. Hôm ấy em đã thi đấu hết mình đến mức chấn thương, anh đã rất lo, nhưng chỉ được hạng 2. Nhưng không sao cả với anh em luôn là số một.",
+   "photos": [
+    {
+     "src": "photos/2026/2026-12-26-ju6bfa4b.jpg",
+     "w": 960,
+     "h": 1280
+    },
+    {
+     "src": "photos/2026/2026-12-26-eiisgonq.jpg",
+     "w": 960,
+     "h": 1280
+    },
+    {
+     "src": "photos/2026/2026-12-26-bkrorubc.jpg",
+     "w": 720,
+     "h": 1280
+    },
+    {
+     "src": "photos/2026/2026-12-26-b2yo0q7x.jpg",
+     "w": 948,
+     "h": 1280
+    }
+   ]
   }
  ]
 }
